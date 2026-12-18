@@ -1,0 +1,39 @@
+name: Garmin daily sync
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 22 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Configure Garmin token
+        env:
+          GARMINTOKENS_JSON: ${{ secrets.GARMINTOKENS_JSON }}
+        run: |
+          if [ -z "$GARMINTOKENS_JSON" ]; then
+            echo "::error::Add the GARMINTOKENS_JSON repository secret first."
+            exit 1
+          fi
+          mkdir -p "$HOME/.garminconnect"
+          printf '%s' "$GARMINTOKENS_JSON" > "$HOME/.garminconnect/garmin_tokens.json"
+          chmod 600 "$HOME/.garminconnect/garmin_tokens.json"
+      - name: Fetch Garmin data
+        run: python sync_garmin.py
+      - name: Store result as workflow artifact (not in the repository)
+        uses: actions/upload-artifact@v4
+        with:
+          name: garmin-daily-${{ github.run_id }}
+          path: output/
+          retention-days: 7
